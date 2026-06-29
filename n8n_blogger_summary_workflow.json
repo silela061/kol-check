@@ -1,0 +1,256 @@
+{
+  "name": "Blogger Monthly Summary",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": "REPLACE_WITH_GOOGLE_SHEET_ID",
+        "sheetName": "基础合作表",
+        "options": {}
+      },
+      "id": "read-base-data",
+      "name": "Read Base Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -560,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": "REPLACE_WITH_GOOGLE_SHEET_ID",
+        "sheetName": "变更记录表",
+        "options": {}
+      },
+      "id": "read-changes",
+      "name": "Read Changes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -560,
+        120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const targetMonth = $json.target_month || new Date().toISOString().slice(0, 7);\nconst baseData = $('Read Base Data').all().map(item => item.json);\nconst changes = $('Read Changes').all().map(item => item.json);\nreturn [{ json: { target_month: targetMonth, include_unconfirmed: false, base_data: baseData, changes } }];"
+      },
+      "id": "build-request",
+      "name": "Build Summary Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://YOUR_SERVER_ADDRESS:8000/summary",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "call-summary-api",
+      "name": "Call Summary API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $json.final_rows.map(row => ({ json: row }));"
+      },
+      "id": "prepare-final-rows",
+      "name": "Prepare Final Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "REPLACE_WITH_GOOGLE_SHEET_ID",
+        "sheetName": "月度结果表",
+        "columns": {
+          "mappingMode": "autoMapInputData"
+        },
+        "options": {}
+      },
+      "id": "write-final-rows",
+      "name": "Write Final Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        560,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.permanent_changes_to_confirm.length }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "has-pending-permanent",
+      "name": "Has Pending Permanent Changes",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        280,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REPLACE_FROM_EMAIL",
+        "toEmail": "REPLACE_TO_EMAIL",
+        "subject": "长期合作变更待确认",
+        "text": "={{ $json.summary_text + '\\n\\n待确认变更：\\n' + JSON.stringify($json.permanent_changes_to_confirm, null, 2) }}"
+      },
+      "id": "notify-owner",
+      "name": "Notify Owner",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [
+        560,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Base Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Base Data": {
+      "main": [
+        [
+          {
+            "node": "Build Summary Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Changes": {
+      "main": [
+        [
+          {
+            "node": "Build Summary Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary Request": {
+      "main": [
+        [
+          {
+            "node": "Call Summary API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Summary API": {
+      "main": [
+        [
+          {
+            "node": "Prepare Final Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Pending Permanent Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Final Rows": {
+      "main": [
+        [
+          {
+            "node": "Write Final Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Pending Permanent Changes": {
+      "main": [
+        [
+          {
+            "node": "Notify Owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
